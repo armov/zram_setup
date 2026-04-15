@@ -1,0 +1,39 @@
+---
+- name: Get kernel version
+  ansible.builtin.command: uname -r
+  register: kernel_version
+  changed_when: false
+
+- name: Copy ZRAM config template
+  ansible.builtin.template:
+    src: init-zram-swapping.j2
+    dest: /usr/bin/init-zram-swapping
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Copy ZRAM service files
+  ansible.builtin.copy:
+    src: "{{ zram_files.src }}"
+    dest: "{{ zram_files.dest }}"
+    owner: root
+    group: root
+    mode: "{{ zram_files.mode }}"
+  loop_control:
+    loop_var: zram_files
+  loop:
+    - { src: "end-zram-swapping", dest: "/usr/bin/end-zram-swapping", mode: '0755' }
+    - { src: "zram-config.service", dest: "/lib/systemd/system/zram-config.service", mode: '0644' }
+
+- name: Install linux-modules-extra
+  ansible.builtin.apt:
+    pkg:
+      - "linux-modules-extra-{{ kernel_version.stdout }}"
+    state: present
+
+- name: Start ZRAM
+  ansible.builtin.systemd:
+    name: zram-config.service
+    state: started
+    enabled: true
+    daemon_reload: true
